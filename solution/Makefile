@@ -12,5 +12,9 @@ $(TARGET): $(SRC) $(TARGET).h
 $(TARGET)-dbg: $(SRC) $(TARGET).h
 	$(CC) $(CFLAGS-dbg) $< -o $@
 
+format:
+	clang-format -i $(SRC) $(TARGET).h
+	clang-tidy $(SRC) -- $(CFLAGS)
+
 clean:
 	rm -f $(TARGET) $(TARGET)-dbg
