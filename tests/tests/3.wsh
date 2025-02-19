@@ -1,0 +1,5 @@
+local LOCALVAR=LocalTest
+echo $LOCALVAR
+echo $(echo $LOCALVAR)
+vars
+exit

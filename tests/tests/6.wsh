@@ -1,0 +1,2 @@
+echo $(echo $(echo alpha beta | tr 'a-z' 'A-Z') $(echo gamma | sed 's/.*/DELTA/'))
+exit

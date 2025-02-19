@@ -1,0 +1,2 @@
+touch ./a.tmp;
+LANG=C ls -1 . | tr -d '*/' > tests/10.out

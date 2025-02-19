@@ -1,0 +1,2 @@
+$(echo one two three four | tr ' ' '\n') | sed -n '2,3p'
+exit

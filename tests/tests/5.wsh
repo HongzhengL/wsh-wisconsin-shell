@@ -1,0 +1,3 @@
+echo $(echo $(echo hello world | tr 'a-z' 'A-Z' | sed 's/HELLO/HI/'))
+exit
+

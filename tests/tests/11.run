@@ -1,0 +1,1 @@
+../solution/wsh <(echo ps) > ./tests-out/11.tmp; [ $(diff -w -d tests/11.tmp tests-out/11.tmp | wc -l) -lt $(wc -l < tests/11.tmp) ] && echo 1
