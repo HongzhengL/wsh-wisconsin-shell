@@ -140,16 +140,33 @@ void EvalPipe(char *cmdline) {
         token = strtok(NULL, "|");
     }
 
+    if (num_commands == 0) {
+        AppError("No commands found");
+        return;
+    }
+
     /* For each pipeline segment, tokenize without re‑substitution */
-    char **argv_list[num_commands];
-    int argc_list[num_commands];
+    char **argv_list[MAXARGS];
+    int argc_list[MAXARGS] = {0};  // Initialize all elements to 0
     for (int i = 0; i < num_commands; i++) {
-        argv_list[i] = (char **)malloc(sizeof(char *) * MAXARGS);
+        argv_list[i] = (char **)calloc(MAXARGS, sizeof(char *));
         ParselineNoSubst(commands[i], argv_list[i], &argc_list[i]);
         free(commands[i]);
         if (!argc_list[i]) {
+            // Free the current argv_list[i] that failed
+            free((void *)(argv_list[i]));
+
+            // Free argv_list entries and their strings from previous iterations
             for (int j = 0; j < i; j++) {
-                free((void *)argv_list[j]);
+                for (int k = 0; k < argc_list[j]; k++) {
+                    free(argv_list[j][k]);
+                }
+                free((void *)(argv_list[j]));
+            }
+
+            // Free remaining command strings that weren't processed yet
+            for (int j = i + 1; j < num_commands; j++) {
+                free(commands[j]);
             }
             return;
         }
@@ -197,10 +214,22 @@ char *DoVariableSubstitution(const char *command) {
     char *token = strtok_r(command_copy, delimiters, &saveptr);
     while (token != NULL) {
         size_t token_len = strlen(token);
-        if (token[0] == '$' && token_len > 1 && token[1] != '(') {
-            /*TODO: parsed variable in token+1*/
-        } else if (token[0] == '$') {
-            /*TODO: edge case, depends on your implementation */
+        if (token[0] == '$' && token_len > 1) {
+            if (token[1] == '(') {
+                /* Command substitution with $() syntax */
+                char *subst = ReplaceCommandSubstitution(token);
+                if (subst) {
+                    // TODO: Replace token in current with subst
+                    free(subst);
+                }
+            } else {
+                /* Variable substitution with $ syntax */
+                char *var_name = token + 1;
+                char *var_value = getenv(var_name);
+                if (var_value) {
+                    // TODO: Replace token in current with var_value
+                }
+            }
         }
         token = strtok_r(NULL, delimiters, &saveptr);
     }
@@ -267,8 +296,8 @@ char *ReplaceCommandSubstitution(const char *command) {
         }
         memcpy(new_result, result, prefix_len);
         memcpy(new_result + prefix_len, output, output_len);
-        memcpy(new_result + prefix_len + output_len, sub_end, suffix_len + 1);
-        free(output);
+        memcpy(new_result + prefix_len + output_len, sub_end, suffix_len);
+        new_result[new_len - 1] = '\0';
         free(result);
         result = new_result;
     }
@@ -294,7 +323,10 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
             exit(EXIT_FAILURE);
         }
         buf = new_buf;
-        strcat(buf, " ");
+        size_t curr_len = strlen(buf);
+        if (curr_len + 2 <= len + 2) {
+            strncpy(buf + curr_len, " ", 2);
+        }
     }
 
     int count = 0;
