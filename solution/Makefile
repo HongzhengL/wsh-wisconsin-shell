@@ -1,7 +1,7 @@
 CC = gcc
 CFLAGS-common = -std=gnu18 -Wall -Wextra -Werror -pedantic
 CFLAGS = $(CFLAGS-common) -O2
-CFLAGS-dbg = $(CFLAGS-common) -Og -ggdb
+CFLAGS-dbg = $(CFLAGS-common) -Og -ggdb -DDEBUG
 TARGET = wsh
 SRC = $(TARGET).c
 all: $(TARGET) $(TARGET)-dbg

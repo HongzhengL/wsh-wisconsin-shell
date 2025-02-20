@@ -19,6 +19,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef DEBUG
+#define DEBUG_PRINT(msg, ...) printf("[DEBUG] " msg "\n", ##__VA_ARGS__)
+#else
+#define DEBUG_PRINT(msg, ...)
+#endif
+
 char prompt[] = "wsh> "; /* prompt */
 char cwd[MAXLINE];       /* current working directory */
 
