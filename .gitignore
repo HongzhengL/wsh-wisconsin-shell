@@ -3,3 +3,5 @@ wsh-dbg
 tests-out/
 *.c
 !wsh.c
+*.tmp
+*.out
