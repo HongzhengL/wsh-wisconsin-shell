@@ -13,4 +13,4 @@ $(TARGET)-dbg: $(SRC) $(TARGET).h
 	$(CC) $(CFLAGS-dbg) $< -o $@
 
 clean:
-	rm -f $(TARGET) $(TARGET)-dbg
+	rm -f $(TARGET) $(TARGET)-dbg *.o
