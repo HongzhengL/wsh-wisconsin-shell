@@ -11,18 +11,15 @@
 #define MAXLINE 1024 /* max line size */
 #define MAXARGS 128  /* max args on a command line */
 
-char prompt[] = "wsh> "; /* prompt */
-char cwd[MAXLINE];       /* current working directory */
-
 // /**
 //  * Functions declarations, see .c file for description
 //  */
-void check_params(char **argv, int argc);
-void interactive_main(void);
-int batch_main(char *scriptFile);
-void eval(char *cmdline);
-void eval_pipe(char *cmdline);
-char *do_variable_substitution(const char *command);
-char *replaceCommandSubstitution(const char *command);
-void parseline_no_subst(const char *cmdline, char **argv, int *argc);
+void CheckParams(char **argv, int argc);
+void InteractiveMain(void);
+int BatchMain(char *scriptFile);
+void Eval(char *cmdline);
+void EvalPipe(char *cmdline);
+char *DoVariableSubstitution(const char *command);
+char *ReplaceCommandSubstitution(const char *command);
+void ParselineNoSubst(const char *cmdline, char **argv, int *argc);
 #endif

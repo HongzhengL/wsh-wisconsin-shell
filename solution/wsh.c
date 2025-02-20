@@ -19,11 +19,20 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* Print an application error message (does not exit) */
-void app_error(char *msg) { fprintf(stderr, "%s\n", msg); }
+char prompt[] = "wsh> "; /* prompt */
+char cwd[MAXLINE];       /* current working directory */
 
-void non_recoverable_error(char *msg) {
-    fprintf(stderr, "%s\n", msg);
+/* Print an application error message (does not exit) */
+void AppError(char *msg) {
+    if (msg) {
+        fprintf(stderr, "%s\n", msg);
+    }
+}
+
+void NonRecoverableError(char *msg) {
+    if (msg) {
+        fprintf(stderr, "%s\n", msg);
+    }
     exit(-1);
 }
 
@@ -35,18 +44,19 @@ void non_recoverable_error(char *msg) {
 // *replaceCommandSubstitution(const char *command) print_ps_header (also
 // provides how to print ps entries as HINT)
 int main(int argc, char **argv) {
-    check_params(argv, argc);
+    CheckParams(argv, argc);
     setenv("PATH", "/bin", 1);
-    if (argc == 1)
-        interactive_main();
-    else
-        batch_main(argv[1]);
+    if (argc == 1) {
+        InteractiveMain();
+    } else {
+        BatchMain(argv[1]);
+    }
 
     return 0; /* Not reached */
 }
 
 /* TODO: Print prompt where appropriate */
-void interactive_main(void) {
+void InteractiveMain(void) {
     if (!getcwd(cwd, MAXLINE)) {
         perror("getcwd");
         exit(-1);
@@ -54,20 +64,22 @@ void interactive_main(void) {
     while (1) {
         char cmdline[MAXLINE];
         if (fgets(cmdline, MAXLINE, stdin) == NULL) {
-            if (ferror(stdin)) app_error("fgets error");
+            if (ferror(stdin)) {
+                AppError("fgets error");
+            }
             if (feof(stdin)) {
                 /* TODO: Handle end of file */
                 continue;
             }
         }
 
-        eval(cmdline);
+        Eval(cmdline);
         fflush(stdout);
     }
 }
 
 /* Batch mode: read each line from the given script file */
-int batch_main(char *scriptFile) {
+int BatchMain(char *scriptFile) {
     FILE *file = fopen(scriptFile, "r");
     if (file == NULL) {
         perror("Error opening file");
@@ -81,7 +93,7 @@ int batch_main(char *scriptFile) {
             line[length] = '\n';
             line[length + 1] = '\0';
         }
-        eval(line);
+        Eval(line);
     }
 
     fclose(file);
@@ -91,19 +103,19 @@ int batch_main(char *scriptFile) {
 
 /* Evaluate a command line */
 /* TODO: Actual Evaluation */
-void eval(char *cmdline) {
+void Eval(char *cmdline) {
     /* If the command contains a pipe, handle it separately */
     if (strchr(cmdline, '|') != NULL) {
-        eval_pipe(cmdline);
+        EvalPipe(cmdline);
         return;
     }
 
     /* you can invoke parseline_no_subst(const char *cmdline, char **argv, int
-      *argc) for basic parsing with no substitutions*/
+     *argc) for basic parsing with no substitutions*/
 }
 
 /* basic check to verify we have at most 2 arguments */
-void check_params(char **argv, int argc) {
+void CheckParams(char **argv, int argc) {
     (void)argv;
     if (argc > 2) {
         printf("Usage: wsh or wsh script.wsh \n");
@@ -115,13 +127,15 @@ void check_params(char **argv, int argc) {
 /* Evaluate a command line that contains a pipe */
 /* TODO: The basic parsing in eval_pipe does not handle substitutions of any
  * kind */
-void eval_pipe(char *cmdline) {
+void EvalPipe(char *cmdline) {
     /* Split the processed command line on '|' */
     char *commands[MAXARGS];
     int num_commands = 0;
     char *token = strtok(cmdline, "|");
     while (token != NULL && num_commands < MAXARGS) {
-        while (*token == ' ') token++; /* trim leading whitespace */
+        while (*token == ' ') {
+            token++; /* trim leading whitespace */
+        }
         commands[num_commands++] = strdup(token);
         token = strtok(NULL, "|");
     }
@@ -130,10 +144,13 @@ void eval_pipe(char *cmdline) {
     char **argv_list[num_commands];
     int argc_list[num_commands];
     for (int i = 0; i < num_commands; i++) {
-        argv_list[i] = malloc(sizeof(char *) * MAXARGS);
-        parseline_no_subst(commands[i], argv_list[i], &argc_list[i]);
+        argv_list[i] = (char **)malloc(sizeof(char *) * MAXARGS);
+        ParselineNoSubst(commands[i], argv_list[i], &argc_list[i]);
         free(commands[i]);
         if (!argc_list[i]) {
+            for (int j = 0; j < i; j++) {
+                free((void *)argv_list[j]);
+            }
             return;
         }
     }
@@ -141,7 +158,7 @@ void eval_pipe(char *cmdline) {
     /* Create (num_commands-1) pipes */
     int pipefds[256];
     for (int i = 0; i < num_commands - 1; i++) {
-        if (pipe(pipefds + i * 2) < 0) {
+        if (pipe(pipefds + (i * 2)) < 0) {
             perror("pipe");
             exit(-1);
         }
@@ -152,18 +169,20 @@ void eval_pipe(char *cmdline) {
     /* TODO: Execute and handle the command when needed */
 
     /* close all pipe file descriptors */
-    for (int i = 0; i < 2 * (num_commands - 1); i++) close(pipefds[i]);
+    for (int i = 0; i < 2 * (num_commands - 1); i++) {
+        close(pipefds[i]);
+    }
 
     for (int i = 0; i < num_commands; i++) {
-        free(argv_list[i]);
+        free((void *)argv_list[i]);
     }
 }
 
 /* Replace variables of the form $VAR (skipping those starting with $(') */
-char *do_variable_substitution(const char *command) {
+char *DoVariableSubstitution(const char *command) {
     const char *delimiters = " \t\n=";
-    char *commandCopy = strdup(command);
-    if (!commandCopy) {
+    char *command_copy = strdup(command);
+    if (!command_copy) {
         perror("strdup");
         exit(-1);
     }
@@ -175,7 +194,7 @@ char *do_variable_substitution(const char *command) {
     }
 
     char *saveptr;
-    char *token = strtok_r(commandCopy, delimiters, &saveptr);
+    char *token = strtok_r(command_copy, delimiters, &saveptr);
     while (token != NULL) {
         size_t token_len = strlen(token);
         if (token[0] == '$' && token_len > 1 && token[1] != '(') {
@@ -185,13 +204,13 @@ char *do_variable_substitution(const char *command) {
         }
         token = strtok_r(NULL, delimiters, &saveptr);
     }
-    free(commandCopy);
+    free(command_copy);
     return current;
 }
 
 /* Replace command substitutions of the form $(subcommand) recursively
   Returns null in case of any errors */
-char *replaceCommandSubstitution(const char *command) {
+char *ReplaceCommandSubstitution(const char *command) {
     char *result = strdup(command);
     if (!result) {
         perror("strdup");
@@ -203,14 +222,16 @@ char *replaceCommandSubstitution(const char *command) {
         char *sub_end = sub_start + 2;
         int paren_count = 1;
         while (*sub_end && paren_count > 0) {
-            if (*sub_end == '(')
+            if (*sub_end == '(') {
                 paren_count++;
-            else if (*sub_end == ')')
+
+            } else if (*sub_end == ')') {
                 paren_count--;
+            }
             sub_end++;
         }
         if (paren_count != 0) {
-            app_error("Unmatched parentheses in command substitution");
+            AppError("Unmatched parentheses in command substitution");
             free(result);
             return NULL;
         }
@@ -231,8 +252,9 @@ char *replaceCommandSubstitution(const char *command) {
 
         /* Remove a trailing newline if present */
         size_t out_len = strlen(output);
-        if (out_len > 0 && output[out_len - 1] == '\n')
+        if (out_len > 0 && output[out_len - 1] == '\n') {
             output[out_len - 1] = '\0';
+        }
 
         size_t prefix_len = sub_start - result;
         size_t output_len = strlen(output);
@@ -256,49 +278,56 @@ char *replaceCommandSubstitution(const char *command) {
 /* Tokenize without further substitution.
    This version now strdup()’s each token so that the returned argv tokens
    remain valid. */
-void parseline_no_subst(const char *cmdline, char **argv, int *argc) {
+void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
     char *buf = strdup(cmdline);
     if (!buf) {
         perror("strdup");
         exit(-1);
     }
     size_t len = strlen(buf);
-    if (len > 0 && buf[len - 1] == '\n')
+    if (len > 0 && buf[len - 1] == '\n') {
         buf[len - 1] = ' ';
-    else {
-        buf = realloc(buf, len + 2);
-        if (!buf) {
-            perror("realloc");
-            exit(-1);
+    } else {
+        char *new_buf = realloc(buf, len + 2);
+        if (!new_buf) {
+            perror("realloc failed");
+            exit(EXIT_FAILURE);
         }
+        buf = new_buf;
         strcat(buf, " ");
     }
 
     int count = 0;
-    char *p = buf;
-    while (*p && (*p == ' ')) p++; /* skip leading spaces */
+    char *buffer_ptr = buf;
+    while (*buffer_ptr && (*buffer_ptr == ' ')) {
+        buffer_ptr++; /* skip leading spaces */
+    }
 
-    while (*p) {
-        char *token_start = p;
+    while (*buffer_ptr) {
+        char *token_start = buffer_ptr;
         char *token;
-        if (*p == '\'') {
-            token_start = ++p;
-            token = strchr(p, '\'');
+        if (*buffer_ptr == '\'') {
+            token_start = ++buffer_ptr;
+            token = strchr(buffer_ptr, '\'');
             if (!token) {
-                app_error("Missing closing quote");
+                AppError("Missing closing quote");
                 free(buf);
                 return;
             }
             *token = '\0';
-            p = token + 1;
+            buffer_ptr = token + 1;
         } else {
-            token = strchr(p, ' ');
-            if (!token) break;
+            token = strchr(buffer_ptr, ' ');
+            if (!token) {
+                break;
+            }
             *token = '\0';
-            p = token + 1;
+            buffer_ptr = token + 1;
         }
         argv[count++] = strdup(token_start);
-        while (*p && (*p == ' ')) p++;
+        while (*buffer_ptr && (*buffer_ptr == ' ')) {
+            buffer_ptr++;
+        }
     }
     argv[count] = NULL;
     *argc = count;
@@ -306,11 +335,11 @@ void parseline_no_subst(const char *cmdline, char **argv, int *argc) {
 }
 
 typedef struct {
-    u_int16_t width;
-    const char *header;
+    u_int16_t width_;
+    const char *header_;
 } ps_out_t;
 
-static const ps_out_t out_spec[] = {
+static const ps_out_t OUT_SPEC[] = {
     {5, "PID"},
     {5, "PPID"},
     {1, "S"},
@@ -318,9 +347,9 @@ static const ps_out_t out_spec[] = {
 };
 
 /* Print the header with appropriate formatting for ps command */
-void print_ps_header() {
-    for (size_t i = 0; i < sizeof(out_spec) / sizeof(out_spec[0]); i++) {
-        printf("%-*s ", out_spec[i].width, out_spec[i].header);
+void PrintPsHeader(void) {
+    for (size_t i = 0; i < sizeof(OUT_SPEC) / sizeof(OUT_SPEC[0]); i++) {
+        printf("%-*s ", OUT_SPEC[i].width_, OUT_SPEC[i].header_);
     }
     printf("\n");
 
