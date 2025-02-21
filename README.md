@@ -17,6 +17,16 @@ gcc --sanitize=address
 - This project will have hidden test cases, which will not be released before due date, please add your own tests to test the different functionalities and edge cases.
 - This project is time consuming, start now!
 
+
+## Submitting your work
+- Run `submission.sh` 
+- Download generated p3.tar file
+- Upload it to Canvas
+  * Links to Canvas assignment: 
+  * [Prof. Mike Swift's class](https://canvas.wisc.edu/courses/434155/assignments/2636146)
+  * [Prof. Ali Abedi's class](https://canvas.wisc.edu/courses/434150/assignments/2636143)
+
+
 ## Learning Objectives
 
 In this project, you’ll build a simple Unix shell called **wsh**. The shell is the heart of the command-line interface, and thus is central to the Unix/C programming environment. Knowing how the shell itself is built is the focus of this project.
@@ -211,6 +221,8 @@ Each command in a multi-command pipeline, where pipes are created, is executed i
 
 There can be a maximum of 128 pipes in the input.
 
+Built-in commands will not be used with pipe together.
+
 The shell waits for all commands in the pipeline to complete.
  
 Look into `pipe()` and  `dup2()`.
@@ -265,6 +277,9 @@ Extract the subcommand (taking care to handle nested parentheses properly)
 Then execute this command in a separate process, capturing its output (you can use pipes here too!).
 Replace the command substitution with the standard output of the command, with any trailing newlines deleted.
 
+
+Built-in commands will not be used with command substitution together.
+
 ### Example of command substitution with variable substitution
 
 ```sh
@@ -317,6 +332,7 @@ Here are the error conditions and statements that do exit:
 - Questions: We will be using Piazza for all questions.
 - Collaboration: The assignment has to be done by yourself. Copying code (from others) is considered cheating. [Read this](http://pages.cs.wisc.edu/~remzi/Classes/537/Spring2018/dontcheat.html) for more info on what is OK and what is not. Please help us all have a good semester by not doing this.
 - This project is to be done on the [lab machines](https://csl.cs.wisc.edu/docs/csl/2012-08-16-instructional-facilities/), so you can learn more about programming in C on a typical UNIX-based platform (Linux).
+- You can create an additional .c and .h files to split your `wsh.c`. Just make sure `make` works properly with additional files. 
 - A few sample tests are provided in the project repository. To run them, execute `run-tests.sh` in the `tests/` directory. Try `run-tests.sh -h` to learn more about the testing script. Note these test cases are not complete, and you are encouraged to create more on your own. 
 - **Slip Days**: 
   - In case you need extra time on projects, you each will have 2 slip days for the first 3 projects and 2 more for the final three. After the due date we will make a copy of the handin directory for on time grading. 

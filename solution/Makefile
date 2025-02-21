@@ -17,4 +17,4 @@ format:
 	clang-tidy $(SRC) -- $(CFLAGS)
 
 clean:
-	rm -f $(TARGET) $(TARGET)-dbg
+	rm -f $(TARGET) $(TARGET)-dbg *.o
