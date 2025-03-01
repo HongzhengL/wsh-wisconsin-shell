@@ -16,7 +16,7 @@ $(TARGET)-dbg: $(SRC) $(HEADERS)
 
 format:
 	clang-format -i $(SRC) $(HEADERS)
-	clang-tidy $(SRC) -- $(CFLAGS)
+	clang-tidy -fix $(SRC) -- $(CFLAGS-common)
 
 clean:
 	rm -f $(TARGET) $(TARGET)-dbg *.o
