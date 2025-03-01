@@ -20,6 +20,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "utils.h"
+
 #ifdef DEBUG
 #define DEBUG_PRINT(msg, ...) printf("[DEBUG] " msg "\n", ##__VA_ARGS__)
 #else
@@ -45,6 +47,7 @@ void NonRecoverableError(const char *msg) {
     if (msg) {
         fprintf(stderr, "%s\n", msg);
     }
+    CleanUpGlobalVal();
     exit(-1);
 }
 
@@ -56,6 +59,8 @@ void NonRecoverableError(const char *msg) {
 // *replaceCommandSubstitution(const char *command) print_ps_header (also
 // provides how to print ps entries as HINT)
 int main(int argc, char **argv) {
+    ret = 0;
+
     local_var =
         (struct EnhancedLinkedList *)malloc(sizeof(struct EnhancedLinkedList));
     local_var->next_ = NULL;
@@ -76,6 +81,7 @@ int main(int argc, char **argv) {
 void InteractiveMain(void) {
     if (!getcwd(cwd, MAXLINE)) {
         perror("getcwd");
+        CleanUpGlobalVal();
         exit(-1);
     }
     while (1) {
@@ -88,6 +94,7 @@ void InteractiveMain(void) {
                 AppError("fgets error");
             }
             if (feof(stdin)) {
+                CleanUpGlobalVal();
                 exit(ret);
             }
         }
@@ -102,6 +109,7 @@ int BatchMain(char *scriptFile) {
     FILE *file = fopen(scriptFile, "r");
     if (file == NULL) {
         perror("Error opening file");
+        CleanUpGlobalVal();
         exit(-1);
     }
 
@@ -116,6 +124,7 @@ int BatchMain(char *scriptFile) {
     }
 
     fclose(file);
+    CleanUpGlobalVal();
     exit(0);
     return 0;
 }
@@ -135,7 +144,7 @@ void Eval(char *cmdline) {
 
     if (argc == 0) {
         FreeArgv(argv, argc);
-        return;  // NOLINT(clang-analyzer-unix.Malloc)
+        return;
     }
 
     // TODO: Substitution of variables and command substitutions
@@ -144,6 +153,7 @@ void Eval(char *cmdline) {
     if (strcmp(argv[0], "exit") == 0) {
         if (argc == 1) {
             FreeArgv(argv, argc);
+            CleanUpGlobalVal();
             exit(ret);
         } else {
             FreeArgv(argv, argc);
@@ -205,7 +215,7 @@ void Eval(char *cmdline) {
         } else {  // search in PATH
             char *path = GetPath(argv[0]);
             if (path == NULL) {
-                const char *msg = "Command not found or not executable\n";
+                const char *msg = "Command not found or not executable";
                 AppError(msg);
                 exit(-1);
             }
@@ -461,6 +471,9 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
             token = strchr(buffer_ptr, '\'');
             if (!token) {
                 AppError("Missing closing quote");
+                for (int i = 0; i < count; i++) {
+                    free(argv[i]);
+                }
                 free(buf);
                 return;
             }
@@ -510,72 +523,6 @@ void PrintPsHeader(void) {
              out_spec[2].width, state, // state is char
              out_spec[3].width, comm); // command is char array
     */
-}
-
-int CompareDirName(const void *dir_1_, const void *dir_2_) {
-    return strcmp(*(const char **)dir_1_, *(const char **)dir_2_);
-}
-
-int ListCurrDir(void) {
-    DIR *dir = opendir(cwd);
-    if (dir == NULL) {
-        perror("opendir");
-        return EXIT_FAILURE;
-    }
-
-    struct dirent *entry;
-    char **entries = NULL;
-    size_t cnt = 0;
-
-    while ((entry = readdir(dir)) != NULL) {
-        if (entry->d_name[0] == '.') {
-            continue;
-        }
-        char **new_entries =
-            (char **)realloc((void *)entries, (cnt + 1) * sizeof(char *));
-        if (!new_entries) {
-            for (size_t i = 0; i < cnt; i++) {
-                free(entries[i]);
-            }
-            free((void *)entries);
-            closedir(dir);
-            NonRecoverableError("realloc failed");
-        }
-        entries = new_entries;
-        entries[cnt] = strdup(entry->d_name);
-        if (!entries[cnt]) {
-            perror("strdup");
-            for (size_t i = 0; i < cnt; i++) {
-                free(entries[i]);
-            }
-            free((void *)entries);
-            closedir(dir);
-            return EXIT_FAILURE;
-        }
-        cnt++;
-    }
-
-    if (closedir(dir) == -1) {
-        for (size_t i = 0; i < cnt; i++) {
-            free(entries[i]);
-        }
-        free((void *)entries);
-        perror("closedir");
-        return EXIT_FAILURE;
-    }
-
-    if (cnt > 0) {
-        qsort((void *)entries, cnt, sizeof(char *), CompareDirName);
-    }
-
-    for (size_t i = 0; i < cnt; i++) {
-        printf("%s\n", entries[i]);
-        free(entries[i]);
-    }
-
-    free((void *)entries);
-
-    return EXIT_SUCCESS;
 }
 
 int SetEnvVar(const char *token) {
@@ -758,5 +705,23 @@ int PrintProcessStat(void) {
                    OUT_SPEC[3].width_, comm + 1);
         }
     }
+    closedir(dir);
     return EXIT_SUCCESS;
+}
+
+void CleanUpGlobalVal(void) { FreeLocalVal(local_var); }
+
+void FreeLocalVal(struct EnhancedLinkedList *list) {
+    struct EnhancedLinkedList *temp;
+    while (list != NULL) {
+        temp = list->next_;
+        if (list->key_) {
+            free((void *)list->key_);
+        }
+        if (list->val_) {
+            free((void *)list->val_);
+        }
+        free((void *)list);
+        list = temp;
+    }
 }
