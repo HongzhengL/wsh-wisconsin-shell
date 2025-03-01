@@ -13,7 +13,7 @@ struct EnhancedLinkedList {
 };
 
 void AppError(const char *msg);
-void NonRecoverableError(const char *msg);
+__attribute__((noreturn)) void NonRecoverableError(const char *msg);
 void CheckParams(char **argv, int argc);
 void InteractiveMain(void);
 int BatchMain(char *scriptFile);

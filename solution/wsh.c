@@ -216,8 +216,8 @@ void Eval(char *cmdline) {
             char *path = GetPath(argv[0]);
             if (path == NULL) {
                 const char *msg = "Command not found or not executable";
-                AppError(msg);
-                exit(-1);
+                FreeArgv(argv, argc);
+                NonRecoverableError(msg);
             }
             execv(path, argv);
         }
