@@ -315,6 +315,51 @@ void EvalPipe(char *cmdline) {
     /* Now you have commands in argv_list[i][0] and their arg list in
      * argv_list[i] */
     /* TODO: Execute and handle the command when needed */
+    DEBUG_PRINT("%d commands", num_commands);
+    pid_t pids[num_commands];
+    for (int i = 0; i < num_commands; i++) {
+        pids[i] = -1;
+    }
+    for (int i = 0; i < num_commands; ++i) {
+        int in_fd = i == 0 ? -1 : pipefds[(i - 1) * 2];
+        int out_fd = i == num_commands - 1 ? -1 : pipefds[(i * 2) + 1];
+        int pid = ExecPipe(argv_list[i], in_fd, out_fd, pipefds,
+                           2 * (num_commands - 1));
+
+        if (pid == -1) {
+            ret = EXIT_FAILURE;
+            for (int j = 0; j < 2 * (num_commands - 1); j++) {
+                close(pipefds[j]);
+            }
+            for (int j = 0; j < num_commands; j++) {
+                FreeArgv(argv_list[j], argc_list[j]);
+                free((void *)argv_list[j]);
+            }
+            return;
+        }
+        pids[i] = pid;
+
+        if (in_fd != -1) {
+            close(pipefds[(i - 1) * 2]);
+        }
+        if (out_fd != -1) {
+            close(pipefds[(i * 2) + 1]);
+        }
+    }
+
+    /* Wait for all children to finish */
+    for (int i = 0; i < num_commands; i++) {
+        int status;
+        pid_t child_pid = waitpid(pids[i], &status, 0);
+        if (child_pid == -1) {
+            continue;
+        }
+        if (WIFEXITED(status)) {
+            ret = WEXITSTATUS(status);
+        } else {
+            ret = EXIT_FAILURE;
+        }
+    }
 
     /* close all pipe file descriptors */
     for (int i = 0; i < 2 * (num_commands - 1); i++) {
@@ -322,8 +367,51 @@ void EvalPipe(char *cmdline) {
     }
 
     for (int i = 0; i < num_commands; i++) {
+        FreeArgv(argv_list[i], argc_list[i]);
         free((void *)argv_list[i]);
     }
+}
+
+int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
+             int num_fds) {
+    pid_t pid = fork();
+
+    if (pid == 0) {
+        if (in_fd != -1) {
+            if (dup2(in_fd, STDIN_FILENO) == -1) {
+                perror("dup2");
+                exit(-1);
+            }
+        }
+
+        if (out_fd != -1) {
+            if (dup2(out_fd, STDOUT_FILENO) == -1) {
+                perror("dup2");
+                exit(-1);
+            }
+        }
+
+        for (int i = 0; i < num_fds; i++) {
+            close(pipefds[i]);
+        }
+
+        if (access(argv[0], X_OK) == 0) {  // relative path
+            execv(argv[0], argv);
+        } else {  // search in PATH
+            char *path = GetPath(argv[0]);
+            if (path == NULL) {
+                const char *msg = "Command not found or not executable";
+                NonRecoverableError(msg);
+            }
+            execv(path, argv);
+        }
+        perror("execv");
+        exit(-1);
+    } else if (pid > 0) {
+        return pid;
+    }
+    perror("fork");
+    return -1;
 }
 
 /* Replace variables of the form $VAR (skipping those starting with $(') */
@@ -693,9 +781,7 @@ int PrintProcessStat(void) {
             char comm[MAXLINE];
             if (fscanf(stat_file, "%d %s %c %d", &pid, comm, &state, &ppid) !=
                 4) {
-                perror("fscanf");
-                fclose(stat_file);
-                return EXIT_FAILURE;
+                continue;
             }
             fclose(stat_file);
             comm[strlen(comm) - 1] = '\0';

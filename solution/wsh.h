@@ -19,6 +19,7 @@ void InteractiveMain(void);
 int BatchMain(char *scriptFile);
 void Eval(char *cmdline);
 void EvalPipe(char *cmdline);
+int ExecPipe(char **argv, int in_fd, int out_fd, int *pipefds, int num_fds);
 char *DoVariableSubstitution(const char *command);
 char *ReplaceCommandSubstitution(const char *command);
 void ParselineNoSubst(const char *cmdline, char **argv, int *argc);
