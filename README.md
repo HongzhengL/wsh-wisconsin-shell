@@ -304,11 +304,11 @@ Here are the error conditions and statements that do **not** exit:
 - ``"Command not found or not executable\n"`` : When a full path or relative path is not accessable or when you have checked all values from the **PATH** variable and none of them are valid/accessable.
 - ``"PATH not set\n"``: When the given command is not a full path or relative path and the **PATH** variable is empty.
 - ``"Unmatched parentheses in command substitution\n"`` 
-- ``"Incorrect usage of export. Usage: export {VariableName}={VariableValue}"``: When export command does not have exactly two tokens (including export)
-- ``"Incorrect usage of local. Usage: local {VariableName}={VariableValue}"``: When local command does not have exactly two tokens (including local)
-- ``"Incorrect usage of exit. Usage: exit"``: When exit command has any parameters
+- ``"Incorrect usage of export. Usage: export {VariableName}={VariableValue}\n"``: When export command does not have exactly two tokens (including export)
+- ``"Incorrect usage of local. Usage: local {VariableName}={VariableValue}\n"``: When local command does not have exactly two tokens (including local)
+- ``"Incorrect usage of exit. Usage: exit\n"``: When exit command has any parameters
 - ``"Missing closing quote\n"``: Your skeleton code handles this, but you should go through it anyway.
-- ``"fgets error"``: Your skeleton code handles this
+- ``"fgets error\n"``: Your skeleton code handles this
 - ``perror("execv")``: If a exec fails (NOTE only the child exists in this case, the shell still continues)
 
 Here are the error conditions and statements that do exit:
