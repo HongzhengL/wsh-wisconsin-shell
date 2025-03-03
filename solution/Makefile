@@ -22,6 +22,6 @@ clean:
 	rm -f $(TARGET) $(TARGET)-dbg *.o
 
 test:
-	cd .. && git restore tests/ && cd tests && ./run-tests.sh -c -v
+	cd .. && rm -rf tests/ && git restore tests/ && cd tests && ./run-tests.sh -c -v
 
 .PHONY: all clean format test
