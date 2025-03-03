@@ -215,6 +215,12 @@ void Eval(char *cmdline) {
     // Execute the command
     pid_t pid = fork();
     if (pid == 0) {
+        CleanUpGlobalVal();
+        local_var = (struct EnhancedLinkedList *)malloc(
+            sizeof(struct EnhancedLinkedList));
+        local_var->next_ = NULL;
+        local_var->key_ = NULL;
+        local_var->val_ = NULL;
         if (access(argv[0], X_OK) == 0) {  // relative path
             execv(argv[0], argv);
         } else {  // search in PATH
@@ -379,6 +385,12 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
     pid_t pid = fork();
 
     if (pid == 0) {
+        CleanUpGlobalVal();
+        local_var = (struct EnhancedLinkedList *)malloc(
+            sizeof(struct EnhancedLinkedList));
+        local_var->next_ = NULL;
+        local_var->key_ = NULL;
+        local_var->val_ = NULL;
         if (in_fd != -1) {
             if (dup2(in_fd, STDIN_FILENO) == -1) {
                 perror("dup2");
