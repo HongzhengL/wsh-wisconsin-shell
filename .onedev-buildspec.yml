@@ -14,6 +14,7 @@ jobs:
     image: git.hongzhengli.com/cs537-intro-os/cs537
     interpreter: !DefaultInterpreter
       commands: |
+        make -C solution
         cd tests
         ./run-tests.sh
     useTTY: true
