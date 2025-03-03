@@ -23,7 +23,8 @@
 #include "utils.h"
 
 #ifdef DEBUG
-#define DEBUG_PRINT(msg, ...) printf("[DEBUG] " msg "\n", ##__VA_ARGS__)
+#define DEBUG_PRINT(msg, ...) \
+    fprintf(stderr, "[DEBUG] " msg "\n", ##__VA_ARGS__)
 #else
 #define DEBUG_PRINT(msg, ...)
 #endif
@@ -438,6 +439,12 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
     }
 
     if (pid == 0) {
+        CleanUpGlobalVal();
+        local_var = (struct EnhancedLinkedList *)malloc(
+            sizeof(struct EnhancedLinkedList));
+        local_var->next_ = NULL;
+        local_var->key_ = NULL;
+        local_var->val_ = NULL;
         close(pipefd[0]);
         if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
             perror("dup2");
@@ -508,7 +515,7 @@ char *DoVariableSubstitution(const char *command) {
         perror("strdup");
         exit(-1);
     }
-    
+
     if (command_copy[strlen(command_copy) - 1] == '\n') {
         command_copy[strlen(command_copy) - 1] = '\0';
     }
@@ -525,7 +532,6 @@ char *DoVariableSubstitution(const char *command) {
     while (token != NULL) {
         size_t token_len = strlen(token);
         DEBUG_PRINT("token: %s", token);
-        DEBUG_PRINT("token_len: %zu", token_len);
         if (token[0] == '$' && token_len > 1) {
             if (token[1] == '(') {
                 /* Command substitution with $() syntax */
