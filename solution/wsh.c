@@ -180,6 +180,10 @@ void Eval(char *cmd) {
                 ret = EXIT_FAILURE;
             }
         } else {
+            const char *msg =
+                "Incorrect usage of export. Usage: export "
+                "{VariableName}={VariableValue}";
+            AppError(msg);
             ret = EXIT_FAILURE;
         }
         FreeArgv(argv, argc);
@@ -193,6 +197,10 @@ void Eval(char *cmd) {
                 ret = EXIT_FAILURE;
             }
         } else {
+            const char *msg =
+                "Incorrect usage of local. Usage: local "
+                "{VariableName}={VariableValue}";
+            AppError(msg);
             ret = EXIT_FAILURE;
         }
         FreeArgv(argv, argc);
@@ -225,8 +233,14 @@ void Eval(char *cmd) {
         local_var->next_ = NULL;
         local_var->key_ = NULL;
         local_var->val_ = NULL;
-        if (access(argv[0], X_OK) == 0) {  // relative path
-            execv(argv[0], argv);
+        if (strchr(argv[0], '/') != NULL) {    // is a path
+            if (access(argv[0], X_OK) == 0) {  // relative path or absolute path
+                execv(argv[0], argv);
+            }
+        } else if (getenv("PATH") == NULL) {  // PATH variable is empty
+            const char *msg = "PATH not set";
+            FreeArgv(argv, argc);
+            NonRecoverableError(msg);
         } else {  // search in PATH
             char *path = GetPath(argv[0]);
             if (path == NULL) {
@@ -411,8 +425,13 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
             close(pipefds[i]);
         }
 
-        if (access(argv[0], X_OK) == 0) {  // relative path
-            execv(argv[0], argv);
+        if (strchr(argv[0], '/') != NULL) {
+            if (access(argv[0], X_OK) == 0) {  // relative path
+                execv(argv[0], argv);
+            }
+        } else if (getenv("PATH") == NULL) {
+            const char *msg = "PATH not set";
+            NonRecoverableError(msg);
         } else {  // search in PATH
             char *path = GetPath(argv[0]);
             if (path == NULL) {
