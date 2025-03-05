@@ -133,6 +133,9 @@ void Eval(char *cmd) {
     snprintf(cmdline, MAXLINE, "%s", cmd);
     if (NeedSubstitution(cmd)) {
         char *tmp = DoVariableSubstitution(cmdline);
+        if (tmp == NULL) {
+            return;
+        }
         memcpy(cmdline, tmp, MAXLINE);
         free((void *)tmp);
     }
@@ -564,11 +567,7 @@ char *DoVariableSubstitution(const char *command) {
     char *command_copy = ReplaceCommandSubstitution(command);
     DEBUG_PRINT("command_copy: %s", command_copy);
     if (!command_copy) {
-        command_copy = strdup(command);
-        if (!command_copy) {
-            perror("strdup");
-            _exit(-1);
-        }
+        return NULL;
     }
 
     if (command_copy[strlen(command_copy) - 1] == '\n') {
