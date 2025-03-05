@@ -64,6 +64,10 @@ int main(int argc, char **argv) {
 
     local_var =
         (struct EnhancedLinkedList *)malloc(sizeof(struct EnhancedLinkedList));
+    if (local_var == NULL) {
+        perror("malloc");
+        exit(-1);
+    }
     local_var->next_ = NULL;
     local_var->key_ = NULL;
     local_var->val_ = NULL;
@@ -230,6 +234,10 @@ void Eval(char *cmd) {
         CleanUpGlobalVal();
         local_var = (struct EnhancedLinkedList *)malloc(
             sizeof(struct EnhancedLinkedList));
+        if (local_var == NULL) {
+            perror("malloc");
+            _exit(-1);
+        }
         local_var->next_ = NULL;
         local_var->key_ = NULL;
         local_var->val_ = NULL;
@@ -278,7 +286,7 @@ void CheckParams(char **argv, int argc) {
     if (argc > 2) {
         printf("Usage: wsh or wsh script.wsh \n");
         printf("No arguments allowed.\n");
-        exit(-1);
+        _exit(-1);
     }
 }
 
@@ -293,6 +301,13 @@ void EvalPipe(char *cmdline) {
             token++; /* trim leading whitespace */
         }
         commands[num_commands++] = strdup(token);
+        if (commands[num_commands - 1] == NULL) {
+            perror("strdup");
+            for (int i = 0; i < num_commands - 1; i++) {
+                free(commands[i]);
+            }
+            _exit(-1);
+        }
         token = strtok(NULL, "|");
     }
 
@@ -404,6 +419,10 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
         CleanUpGlobalVal();
         local_var = (struct EnhancedLinkedList *)malloc(
             sizeof(struct EnhancedLinkedList));
+        if (local_var == NULL) {
+            perror("malloc");
+            _exit(-1);
+        }
         local_var->next_ = NULL;
         local_var->key_ = NULL;
         local_var->val_ = NULL;
@@ -460,7 +479,7 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
     int pipefd[2];
     if (pipe(pipefd) < 0) {
         perror("pipe");
-        return NULL;
+        _exit(-1);
     }
 
     pid_t pid = fork();
@@ -468,20 +487,24 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
         perror("fork");
         close(pipefd[0]);
         close(pipefd[1]);
-        return NULL;
+        _exit(-1);
     }
 
     if (pid == 0) {
         CleanUpGlobalVal();
         local_var = (struct EnhancedLinkedList *)malloc(
             sizeof(struct EnhancedLinkedList));
+        if (local_var == NULL) {
+            perror("malloc");
+            _exit(-1);
+        }
         local_var->next_ = NULL;
         local_var->key_ = NULL;
         local_var->val_ = NULL;
         close(pipefd[0]);
         if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
             perror("dup2");
-            _exit(EXIT_FAILURE);
+            _exit(-1);
         }
         close(pipefd[1]);
 
@@ -495,10 +518,11 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
     ssize_t nread = 0;
     size_t total_len = 0;
     size_t cap = MAXLINE;
-    char *output = malloc(cap);
+    char *output = (char *)malloc(cap);
     if (!output) {
         close(pipefd[0]);
-        return NULL;
+        perror("malloc");
+        _exit(-1);
     }
     output[0] = '\0';
 
@@ -511,7 +535,8 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
             if (!tmp) {
                 free(output);
                 close(pipefd[0]);
-                NonRecoverableError("realloc failed");
+                perror("realloc");
+                _exit(-1);
             }
             output = tmp;
         }
@@ -678,7 +703,7 @@ char *ReplaceCommandSubstitution(const char *command) {
         size_t output_len = strlen(output);
         size_t suffix_len = strlen(sub_end);
         size_t new_len = prefix_len + output_len + suffix_len + 1;
-        char *new_result = malloc(new_len);  // NOLINT
+        char *new_result = (char *)malloc(new_len);  // NOLINT
         if (!new_result) {
             perror("malloc");
             _exit(-1);
@@ -706,7 +731,7 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
         char *new_buf = realloc(buf, len + 2);
         if (!new_buf) {
             perror("realloc failed");
-            _exit(EXIT_FAILURE);
+            _exit(-1);
         }
         buf = new_buf;
         size_t curr_len = strlen(buf);
@@ -746,6 +771,14 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
             buffer_ptr = token + 1;
         }
         argv[count++] = strdup(token_start);
+        if (!argv[count - 1]) {
+            perror("strdup");
+            for (int i = 0; i < count; ++i) {
+                free(argv[i]);
+            }
+            free(buf);
+            _exit(-1);
+        }
         while (*buffer_ptr && (*buffer_ptr == ' ')) {
             buffer_ptr++;
         }
@@ -779,7 +812,7 @@ int SetEnvVar(const char *token) {
     char *buffer = strdup(token);
     if (!buffer) {
         perror("strdup");
-        return EXIT_FAILURE;
+        _exit(-1);
     }
 
     char *equal_sign = strchr(buffer, '=');
@@ -791,22 +824,22 @@ int SetEnvVar(const char *token) {
 
         if (*val != '\0') {
             if (setenv(key, val, 1) != 0) {
-                perror("setenv failed");
+                perror("setenv");
                 free(buffer);
-                return EXIT_FAILURE;
+                _exit(-1);
             }
         } else {
             if (unsetenv(key) != 0) {
-                perror("unsetenv failed");
+                perror("unsetenv");
                 free(buffer);
-                return EXIT_FAILURE;
+                _exit(-1);
             }
         }
     } else {
         if (unsetenv(buffer) != 0) {
-            perror("unsetenv failed");
+            perror("unsetenv");
             free(buffer);
-            return EXIT_FAILURE;
+            _exit(-1);
         }
     }
     free(buffer);
@@ -851,9 +884,17 @@ int InsertLocalVar(struct EnhancedLinkedList *list, char *token) {
     }
 
     struct EnhancedLinkedList *item = malloc(sizeof(struct EnhancedLinkedList));
+    if (item == NULL) {
+        perror("malloc");
+        exit(-1);
+    }
     item->next_ = NULL;
     item->key_ = (char *)malloc(MAXLINE);
     item->val_ = (char *)malloc(MAXLINE);
+    if (item->key_ == NULL || item->val_ == NULL) {
+        perror("malloc");
+        exit(-1);
+    }
     snprintf(item->key_, MAXLINE, "%s", key);
     snprintf(item->val_, MAXLINE, "%s", val);
 
@@ -881,14 +922,16 @@ char *GetPath(char *commandName) {
 
     char *paths = strdup(path_env);
     if (paths == NULL) {
-        NonRecoverableError("strdup failed");
+        perror("strdup");
+        _exit(-1);
     }
 
     char *path = strtok(paths, ":");
     char *full_path = (char *)malloc(MAXLINE);
     if (full_path == NULL) {
         free(paths);
-        NonRecoverableError("malloc failed");
+        perror("malloc");
+        _exit(-1);
     }
 
     while (path != NULL) {
@@ -922,7 +965,7 @@ int PrintProcessStat(void) {
 
     if (dir == NULL) {
         perror("opendir");
-        return EXIT_FAILURE;
+        _exit(-1);
     }
 
     struct dirent *entry;
@@ -933,8 +976,7 @@ int PrintProcessStat(void) {
             snprintf(stat_path, MAXLINE, "%s/%s/stat", stat_dir, entry->d_name);
             FILE *stat_file = fopen(stat_path, "r");
             if (stat_file == NULL) {
-                perror("fopen");
-                return EXIT_FAILURE;
+                NonRecoverableError("Error opening file");
             }
 
             int pid;
