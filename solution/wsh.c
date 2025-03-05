@@ -23,7 +23,8 @@
 #include "utils.h"
 
 #ifdef DEBUG
-#define DEBUG_PRINT(msg, ...) printf("[DEBUG] " msg "\n", ##__VA_ARGS__)
+#define DEBUG_PRINT(msg, ...) \
+    fprintf(stderr, "[DEBUG] " msg "\n", ##__VA_ARGS__)
 #else
 #define DEBUG_PRINT(msg, ...)
 #endif
@@ -48,21 +49,18 @@ void NonRecoverableError(const char *msg) {
         fprintf(stderr, "%s\n", msg);
     }
     CleanUpGlobalVal();
-    exit(-1);
+    _exit(-1);
 }
 
-// This is just basic string parsing, some of the things not handled are
-// mentioned as TODOs*/ Exits currently do not return the correct value
-// according to the spec, so you will need to change the parameter when
-// appropriate*/ Some helper functions available to you but currently not
-// reachable: char *do_variable_substitution(const char *command) char
-// *replaceCommandSubstitution(const char *command) print_ps_header (also
-// provides how to print ps entries as HINT)
 int main(int argc, char **argv) {
     ret = 0;
 
     local_var =
         (struct EnhancedLinkedList *)malloc(sizeof(struct EnhancedLinkedList));
+    if (local_var == NULL) {
+        perror("malloc");
+        exit(-1);
+    }
     local_var->next_ = NULL;
     local_var->key_ = NULL;
     local_var->val_ = NULL;
@@ -130,8 +128,16 @@ int BatchMain(char *scriptFile) {
 }
 
 /* Evaluate a command line */
-/* TODO: Actual Evaluation */
-void Eval(char *cmdline) {
+void Eval(char *cmd) {
+    char cmdline[MAXLINE];
+    snprintf(cmdline, MAXLINE, "%s", cmd);
+    if (NeedSubstitution(cmd)) {
+        char *tmp = DoVariableSubstitution(cmdline);
+        memcpy(cmdline, tmp, MAXLINE);
+        free((void *)tmp);
+    }
+    DEBUG_PRINT("cmdline: %s", cmdline);
+
     /* If the command contains a pipe, handle it separately */
     if (strchr(cmdline, '|') != NULL) {
         EvalPipe(cmdline);
@@ -171,6 +177,10 @@ void Eval(char *cmdline) {
                 ret = EXIT_FAILURE;
             }
         } else {
+            const char *msg =
+                "Incorrect usage of export. Usage: export "
+                "{VariableName}={VariableValue}";
+            AppError(msg);
             ret = EXIT_FAILURE;
         }
         FreeArgv(argv, argc);
@@ -184,6 +194,10 @@ void Eval(char *cmdline) {
                 ret = EXIT_FAILURE;
             }
         } else {
+            const char *msg =
+                "Incorrect usage of local. Usage: local "
+                "{VariableName}={VariableValue}";
+            AppError(msg);
             ret = EXIT_FAILURE;
         }
         FreeArgv(argv, argc);
@@ -210,8 +224,24 @@ void Eval(char *cmdline) {
     // Execute the command
     pid_t pid = fork();
     if (pid == 0) {
-        if (access(argv[0], X_OK) == 0) {  // relative path
-            execv(argv[0], argv);
+        CleanUpGlobalVal();
+        local_var = (struct EnhancedLinkedList *)malloc(
+            sizeof(struct EnhancedLinkedList));
+        if (local_var == NULL) {
+            perror("malloc");
+            _exit(-1);
+        }
+        local_var->next_ = NULL;
+        local_var->key_ = NULL;
+        local_var->val_ = NULL;
+        if (strchr(argv[0], '/') != NULL) {    // is a path
+            if (access(argv[0], X_OK) == 0) {  // relative path or absolute path
+                execv(argv[0], argv);
+            }
+        } else if (getenv("PATH") == NULL) {  // PATH variable is empty
+            const char *msg = "PATH not set";
+            FreeArgv(argv, argc);
+            NonRecoverableError(msg);
         } else {  // search in PATH
             char *path = GetPath(argv[0]);
             if (path == NULL) {
@@ -222,7 +252,7 @@ void Eval(char *cmdline) {
             execv(path, argv);
         }
         perror("execv");
-        exit(-1);
+        _exit(-1);
     } else if (pid > 0) {
         int status;
         pid_t child_pid = waitpid(pid, &status, 0);
@@ -230,12 +260,10 @@ void Eval(char *cmdline) {
         if (child_pid == -1) {
             perror("waitpid");
             ret = EXIT_FAILURE;
+        } else if (WIFEXITED(status)) {
+            ret = WEXITSTATUS(status);
         } else {
-            if (WIFEXITED(status)) {
-                ret = WEXITSTATUS(status);
-            } else {
-                ret = EXIT_FAILURE;
-            }
+            ret = EXIT_FAILURE;
         }
     } else {
         perror("fork");
@@ -251,13 +279,11 @@ void CheckParams(char **argv, int argc) {
     if (argc > 2) {
         printf("Usage: wsh or wsh script.wsh \n");
         printf("No arguments allowed.\n");
-        exit(-1);
+        _exit(-1);
     }
 }
 
 /* Evaluate a command line that contains a pipe */
-/* TODO: The basic parsing in eval_pipe does not handle substitutions of any
- * kind */
 void EvalPipe(char *cmdline) {
     /* Split the processed command line on '|' */
     char *commands[MAXARGS];
@@ -268,6 +294,13 @@ void EvalPipe(char *cmdline) {
             token++; /* trim leading whitespace */
         }
         commands[num_commands++] = strdup(token);
+        if (commands[num_commands - 1] == NULL) {
+            perror("strdup");
+            for (int i = 0; i < num_commands - 1; i++) {
+                free(commands[i]);
+            }
+            _exit(-1);
+        }
         token = strtok(NULL, "|");
     }
 
@@ -308,13 +341,12 @@ void EvalPipe(char *cmdline) {
     for (int i = 0; i < num_commands - 1; i++) {
         if (pipe(pipefds + (i * 2)) < 0) {
             perror("pipe");
-            exit(-1);
+            _exit(-1);
         }
     }
 
     /* Now you have commands in argv_list[i][0] and their arg list in
      * argv_list[i] */
-    /* TODO: Execute and handle the command when needed */
     DEBUG_PRINT("%d commands", num_commands);
     pid_t pids[num_commands];
     for (int i = 0; i < num_commands; i++) {
@@ -377,17 +409,27 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
     pid_t pid = fork();
 
     if (pid == 0) {
+        CleanUpGlobalVal();
+        local_var = (struct EnhancedLinkedList *)malloc(
+            sizeof(struct EnhancedLinkedList));
+        if (local_var == NULL) {
+            perror("malloc");
+            _exit(-1);
+        }
+        local_var->next_ = NULL;
+        local_var->key_ = NULL;
+        local_var->val_ = NULL;
         if (in_fd != -1) {
             if (dup2(in_fd, STDIN_FILENO) == -1) {
                 perror("dup2");
-                exit(-1);
+                _exit(-1);
             }
         }
 
         if (out_fd != -1) {
             if (dup2(out_fd, STDOUT_FILENO) == -1) {
                 perror("dup2");
-                exit(-1);
+                _exit(-1);
             }
         }
 
@@ -395,8 +437,13 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
             close(pipefds[i]);
         }
 
-        if (access(argv[0], X_OK) == 0) {  // relative path
-            execv(argv[0], argv);
+        if (strchr(argv[0], '/') != NULL) {
+            if (access(argv[0], X_OK) == 0) {  // relative path
+                execv(argv[0], argv);
+            }
+        } else if (getenv("PATH") == NULL) {
+            const char *msg = "PATH not set";
+            NonRecoverableError(msg);
         } else {  // search in PATH
             char *path = GetPath(argv[0]);
             if (path == NULL) {
@@ -406,7 +453,7 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
             execv(path, argv);
         }
         perror("execv");
-        exit(-1);
+        _exit(-1);
     } else if (pid > 0) {
         return pid;
     }
@@ -414,46 +461,188 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
     return -1;
 }
 
+/**
+ * @brief Helper function to capture the output of a subcommand
+ * Runs the given sub_cmd string through Eval() and returns the
+ * entire stdout of that subcommand as a newly allocated string.
+ * If something fails, returns NULL.
+ *
+ * **NOTE**
+ * The caller is responsible for free()ing the returned string.
+ *
+ * @param sub_cmd command to be run
+ * @return char* output of the subcommand
+ */
+static char *CaptureSubCommandOutput(const char *sub_cmd) {
+    int pipefd[2];
+    if (pipe(pipefd) < 0) {
+        perror("pipe");
+        _exit(-1);
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        perror("fork");
+        close(pipefd[0]);
+        close(pipefd[1]);
+        _exit(-1);
+    }
+
+    if (pid == 0) {
+        CleanUpGlobalVal();
+        local_var = (struct EnhancedLinkedList *)malloc(
+            sizeof(struct EnhancedLinkedList));
+        if (local_var == NULL) {
+            perror("malloc");
+            _exit(-1);
+        }
+        local_var->next_ = NULL;
+        local_var->key_ = NULL;
+        local_var->val_ = NULL;
+        close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
+            perror("dup2");
+            _exit(-1);
+        }
+        close(pipefd[1]);
+
+        Eval((char *)sub_cmd);
+
+        _exit(ret);
+    }
+
+    close(pipefd[1]);
+    char buffer[MAXLINE];
+    ssize_t nread = 0;
+    size_t total_len = 0;
+    size_t cap = MAXLINE;
+    char *output = (char *)malloc(cap);
+    if (!output) {
+        close(pipefd[0]);
+        perror("malloc");
+        _exit(-1);
+    }
+    output[0] = '\0';
+
+    while ((nread = read(pipefd[0], buffer, sizeof(buffer) - 1)) > 0) {
+        buffer[nread] = '\0';
+        size_t needed = total_len + nread + 1;
+        if (needed > cap) {
+            cap = needed * 2;
+            char *tmp = realloc(output, cap);
+            if (!tmp) {
+                free(output);
+                close(pipefd[0]);
+                perror("realloc");
+                _exit(-1);
+            }
+            output = tmp;
+        }
+        memcpy(output + total_len, buffer, nread + 1);
+        total_len += nread;
+    }
+    close(pipefd[0]);
+
+    int status;
+    waitpid(pid, &status, 0);
+    if (WIFEXITED(status)) {
+        ret = WEXITSTATUS(status);
+    } else {
+        ret = EXIT_FAILURE;
+    }
+
+    if (total_len > 0 && output[total_len - 1] == '\n') {
+        output[total_len - 1] = '\0';
+    }
+
+    return output;
+}
+
 /* Replace variables of the form $VAR (skipping those starting with $(') */
 char *DoVariableSubstitution(const char *command) {
-    const char *delimiters = " \t\n=";
-    char *command_copy = strdup(command);
+    const char *delimiters = " \t";
+    char *command_copy = ReplaceCommandSubstitution(command);
+    DEBUG_PRINT("command_copy: %s", command_copy);
     if (!command_copy) {
-        perror("strdup");
-        exit(-1);
+        command_copy = strdup(command);
+        if (!command_copy) {
+            perror("strdup");
+            _exit(-1);
+        }
+    }
+
+    if (command_copy[strlen(command_copy) - 1] == '\n') {
+        command_copy[strlen(command_copy) - 1] = '\0';
     }
     /* We work on a copy that is replaced gradually */
-    char *current = strdup(command);
+    char *current = (char *)malloc(MAXLINE);
     if (!current) {
-        perror("strdup");
-        exit(-1);
+        perror("malloc");
+        _exit(-1);
     }
+    char *ret_ptr = current;
 
     char *saveptr;
     char *token = strtok_r(command_copy, delimiters, &saveptr);
     while (token != NULL) {
         size_t token_len = strlen(token);
+        DEBUG_PRINT("token: %s", token);
         if (token[0] == '$' && token_len > 1) {
             if (token[1] == '(') {
-                /* Command substitution with $() syntax */
-                char *subst = ReplaceCommandSubstitution(token);
-                if (subst) {
-                    // TODO: Replace token in current with subst
-                    free(subst);
-                }
+                snprintf(current, token_len + 1, "%s", token);
+                current[token_len] = ' ';
+                current += (token_len + 1);
             } else {
                 /* Variable substitution with $ syntax */
                 char *var_name = token + 1;
-                char *var_value = getenv(var_name);
-                if (var_value) {
-                    // TODO: Replace token in current with var_value
+                char *env_ptr = getenv(var_name);
+                char *val_ptr = GetLocalVar(local_var, var_name);
+
+                if (env_ptr == NULL && val_ptr == NULL) {
+                    token = strtok_r(NULL, delimiters, &saveptr);
+                    continue;
                 }
+
+                // Environment variable takes precedence
+                if (env_ptr != NULL) {
+                    val_ptr = env_ptr;
+                }
+
+                snprintf(current, strlen(val_ptr) + 1, "%s", val_ptr);
+                current[strlen(val_ptr)] = ' ';
+                current += (strlen(val_ptr) + 1);
             }
+        } else if (NeedSubstitution(token)) {
+            char *sub_token = strstr(token, "$");
+            char *val_ptr = GetLocalVar(local_var, sub_token + 1);
+            char *env_ptr = getenv(sub_token + 1);
+
+            if (val_ptr == NULL && env_ptr == NULL) {
+                val_ptr = "";
+            }
+
+            // Environment variable takes precedence
+            if (env_ptr != NULL) {
+                val_ptr = env_ptr;
+            }
+
+            *sub_token = '\0';
+            snprintf(current, strlen(token) + 1, "%s", token);
+            current += (strlen(token));
+            snprintf(current, strlen(val_ptr) + 1, "%s", val_ptr);
+            current[strlen(val_ptr)] = ' ';
+            current += strlen(val_ptr) + 1;
+        } else {
+            // No substitution needed
+            snprintf(current, token_len + 1, "%s", token);
+            current[token_len] = ' ';
+            current += (token_len + 1);
         }
         token = strtok_r(NULL, delimiters, &saveptr);
     }
+    *(current - 1) = '\0';
     free(command_copy);
-    return current;
+    return ret_ptr;
 }
 
 /* Replace command substitutions of the form $(subcommand) recursively
@@ -462,7 +651,7 @@ char *ReplaceCommandSubstitution(const char *command) {
     char *result = strdup(command);
     if (!result) {
         perror("strdup");
-        exit(-1);
+        _exit(-1);
     }
 
     char *sub_start;
@@ -472,7 +661,6 @@ char *ReplaceCommandSubstitution(const char *command) {
         while (*sub_end && paren_count > 0) {
             if (*sub_end == '(') {
                 paren_count++;
-
             } else if (*sub_end == ')') {
                 paren_count--;
             }
@@ -488,15 +676,18 @@ char *ReplaceCommandSubstitution(const char *command) {
         char *sub_cmd = malloc(sub_len + 1);
         if (!sub_cmd) {
             perror("malloc");
-            exit(-1);
+            _exit(-1);
         }
         strncpy(sub_cmd, sub_start + 2, sub_len);
         sub_cmd[sub_len] = '\0';
 
-        /* TODO: Execute the subcommand and capture its output */
-        /* sub_cmd has the value of the innermost nested command */
-        char *output = "TODO";
+        char *output = CaptureSubCommandOutput(sub_cmd);
         free(sub_cmd);
+
+        if (!output) {
+            free(result);
+            return NULL;
+        }
 
         /* Remove a trailing newline if present */
         size_t out_len = strlen(output);
@@ -508,15 +699,15 @@ char *ReplaceCommandSubstitution(const char *command) {
         size_t output_len = strlen(output);
         size_t suffix_len = strlen(sub_end);
         size_t new_len = prefix_len + output_len + suffix_len + 1;
-        char *new_result = malloc(new_len);
+        char *new_result = (char *)malloc(new_len);  // NOLINT
         if (!new_result) {
             perror("malloc");
-            exit(-1);
+            _exit(-1);
         }
         memcpy(new_result, result, prefix_len);
         memcpy(new_result + prefix_len, output, output_len);  // NOLINT
         memcpy(new_result + prefix_len + output_len, sub_end, suffix_len + 1);
-        // free(output);
+        free(output);
         free(result);
         result = new_result;
     }
@@ -527,7 +718,7 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
     char *buf = strdup(cmdline);
     if (!buf) {
         perror("strdup");
-        exit(-1);
+        _exit(-1);
     }
     size_t len = strlen(buf);
     if (len > 0 && buf[len - 1] == '\n') {
@@ -536,7 +727,7 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
         char *new_buf = realloc(buf, len + 2);
         if (!new_buf) {
             perror("realloc failed");
-            exit(EXIT_FAILURE);
+            _exit(-1);
         }
         buf = new_buf;
         size_t curr_len = strlen(buf);
@@ -576,6 +767,14 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
             buffer_ptr = token + 1;
         }
         argv[count++] = strdup(token_start);
+        if (!argv[count - 1]) {
+            perror("strdup");
+            for (int i = 0; i < count; ++i) {
+                free(argv[i]);
+            }
+            free(buf);
+            _exit(-1);
+        }
         while (*buffer_ptr && (*buffer_ptr == ' ')) {
             buffer_ptr++;
         }
@@ -603,21 +802,13 @@ void PrintPsHeader(void) {
         printf("%-*s ", OUT_SPEC[i].width_, OUT_SPEC[i].header_);
     }
     printf("\n");
-
-    /* HINT: of how to print the actual entry
-       printf("%*d %*d %*c %-*s\n",
-             out_spec[0].width, pid, // pid is int
-             out_spec[1].width, ppid, // ppid is int
-             out_spec[2].width, state, // state is char
-             out_spec[3].width, comm); // command is char array
-    */
 }
 
 int SetEnvVar(const char *token) {
     char *buffer = strdup(token);
     if (!buffer) {
         perror("strdup");
-        return EXIT_FAILURE;
+        _exit(-1);
     }
 
     char *equal_sign = strchr(buffer, '=');
@@ -629,22 +820,22 @@ int SetEnvVar(const char *token) {
 
         if (*val != '\0') {
             if (setenv(key, val, 1) != 0) {
-                perror("setenv failed");
+                perror("setenv");
                 free(buffer);
-                return EXIT_FAILURE;
+                _exit(-1);
             }
         } else {
             if (unsetenv(key) != 0) {
-                perror("unsetenv failed");
+                perror("unsetenv");
                 free(buffer);
-                return EXIT_FAILURE;
+                _exit(-1);
             }
         }
     } else {
         if (unsetenv(buffer) != 0) {
-            perror("unsetenv failed");
+            perror("unsetenv");
             free(buffer);
-            return EXIT_FAILURE;
+            _exit(-1);
         }
     }
     free(buffer);
@@ -661,21 +852,21 @@ void FreeArgv(char *argv[], int argc) {
 
 int InsertLocalVar(struct EnhancedLinkedList *list, char *token) {
     if (*token == '=') {
-        fprintf(stderr, "Invalid local variable");
+        fprintf(stderr, "Invalid local variable\n");
         return 1;
     }
 
     char *equal_sign = strchr(token, '=');
-    char *key;
-    char *val;
+    char *key = NULL;
+    char *val = NULL;
 
     if (equal_sign) {
         *equal_sign = '\0';
         key = token;
         val = equal_sign + 1;
     } else {
-        fprintf(stderr, "Equal sign not found for local variable");
-        return 1;
+        key = token;
+        val = "";
     }
 
     struct EnhancedLinkedList *curr = list->next_;
@@ -689,9 +880,17 @@ int InsertLocalVar(struct EnhancedLinkedList *list, char *token) {
     }
 
     struct EnhancedLinkedList *item = malloc(sizeof(struct EnhancedLinkedList));
+    if (item == NULL) {
+        perror("malloc");
+        exit(-1);
+    }
     item->next_ = NULL;
     item->key_ = (char *)malloc(MAXLINE);
     item->val_ = (char *)malloc(MAXLINE);
+    if (item->key_ == NULL || item->val_ == NULL) {
+        perror("malloc");
+        exit(-1);
+    }
     snprintf(item->key_, MAXLINE, "%s", key);
     snprintf(item->val_, MAXLINE, "%s", val);
 
@@ -719,14 +918,16 @@ char *GetPath(char *commandName) {
 
     char *paths = strdup(path_env);
     if (paths == NULL) {
-        NonRecoverableError("strdup failed");
+        perror("strdup");
+        _exit(-1);
     }
 
     char *path = strtok(paths, ":");
     char *full_path = (char *)malloc(MAXLINE);
     if (full_path == NULL) {
         free(paths);
-        NonRecoverableError("malloc failed");
+        perror("malloc");
+        _exit(-1);
     }
 
     while (path != NULL) {
@@ -760,7 +961,7 @@ int PrintProcessStat(void) {
 
     if (dir == NULL) {
         perror("opendir");
-        return EXIT_FAILURE;
+        _exit(-1);
     }
 
     struct dirent *entry;
@@ -771,8 +972,7 @@ int PrintProcessStat(void) {
             snprintf(stat_path, MAXLINE, "%s/%s/stat", stat_dir, entry->d_name);
             FILE *stat_file = fopen(stat_path, "r");
             if (stat_file == NULL) {
-                perror("fopen");
-                return EXIT_FAILURE;
+                NonRecoverableError("Error opening file");
             }
 
             int pid;
@@ -781,6 +981,7 @@ int PrintProcessStat(void) {
             char comm[MAXLINE];
             if (fscanf(stat_file, "%d %s %c %d", &pid, comm, &state, &ppid) !=
                 4) {
+                fclose(stat_file);
                 continue;
             }
             fclose(stat_file);

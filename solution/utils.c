@@ -1,9 +1,7 @@
 #include "utils.h"
 
 #include <assert.h>
-#include <ctype.h>
 #include <dirent.h>
-#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdbool.h>
@@ -24,7 +22,8 @@ int CompareDirName(const void *dir_1_, const void *dir_2_) {
 extern char cwd[MAXLINE];
 
 int ListCurrDir(void) {
-    DIR *dir = opendir(cwd);
+    const char *dir_name = ".";
+    DIR *dir = opendir(dir_name);
     if (dir == NULL) {
         perror("opendir");
         return EXIT_FAILURE;
@@ -83,4 +82,24 @@ int ListCurrDir(void) {
     free((void *)entries);
 
     return EXIT_SUCCESS;
+}
+
+char *GetLocalVar(struct EnhancedLinkedList *list, char *token) {
+    struct EnhancedLinkedList *curr = list->next_;
+    while (curr != NULL) {
+        if (strcmp(token, curr->key_) == 0) {
+            return curr->val_;
+        }
+        curr = curr->next_;
+    }
+    return NULL;
+}
+
+bool NeedSubstitution(const char *command) {
+    for (size_t i = 0; i < strlen(command); ++i) {
+        if (command[i] == '$') {
+            return true;
+        }
+    }
+    return false;
 }

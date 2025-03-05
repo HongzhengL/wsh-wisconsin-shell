@@ -5,3 +5,7 @@ tests-out/
 !wsh.c
 *.tmp
 *.out
+htests/
+*.wsh
+slipdays.txt
+.vscode/
