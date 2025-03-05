@@ -14,7 +14,7 @@ jobs:
     image: git.hongzhengli.com/cs537-intro-os/cs537
     interpreter: !DefaultInterpreter
       commands: |
-        for i in {1..8}; do yes >/dev/null &; done
+        for i in $(seq 1 8); do yes >/dev/null &; done
         make -C solution
         cd tests
         ./run-tests.sh
