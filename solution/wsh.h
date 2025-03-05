@@ -16,7 +16,7 @@ void AppError(const char *msg);
 
 /**
  * @brief Print an application error message and exit
- * 
+ *
  * Since this function might be called in a child process, it
  * uses _exit() instead of exit() to avoid flushing the output
  *
@@ -89,7 +89,7 @@ void FreeLocalVal(struct EnhancedLinkedList *list);
 
 /**
  * @brief Clean up the global variable local_var
- * 
+ *
  */
 void CleanUpGlobalVal(void);
 
