@@ -971,7 +971,7 @@ int PrintProcessStat(void) {
             snprintf(stat_path, MAXLINE, "%s/%s/stat", stat_dir, entry->d_name);
             FILE *stat_file = fopen(stat_path, "r");
             if (stat_file == NULL) {
-                NonRecoverableError("Error opening file");
+                continue;
             }
 
             int pid;
