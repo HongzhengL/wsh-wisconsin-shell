@@ -49,7 +49,7 @@ void NonRecoverableError(const char *msg) {
         fprintf(stderr, "%s\n", msg);
     }
     CleanUpGlobalVal();
-    exit(-1);
+    _exit(-1);
 }
 
 // This is just basic string parsing, some of the things not handled are
@@ -131,9 +131,13 @@ int BatchMain(char *scriptFile) {
 }
 
 /* Evaluate a command line */
-void Eval(char *cmdline) {
-    if (NeedSubstitution(cmdline)) {
-        cmdline = DoVariableSubstitution(cmdline);
+void Eval(char *cmd) {
+    char cmdline[MAXLINE];
+    snprintf(cmdline, MAXLINE, "%s", cmd);
+    if (NeedSubstitution(cmd)) {
+        char *tmp = DoVariableSubstitution(cmdline);
+        memcpy(cmdline, tmp, MAXLINE);
+        free((void *)tmp);
     }
     DEBUG_PRINT("cmdline: %s", cmdline);
 
@@ -233,7 +237,7 @@ void Eval(char *cmdline) {
             execv(path, argv);
         }
         perror("execv");
-        exit(-1);
+        _exit(-1);
     } else if (pid > 0) {
         int status;
         pid_t child_pid = waitpid(pid, &status, 0);
@@ -241,12 +245,10 @@ void Eval(char *cmdline) {
         if (child_pid == -1) {
             perror("waitpid");
             ret = EXIT_FAILURE;
+        } else if (WIFEXITED(status)) {
+            ret = WEXITSTATUS(status);
         } else {
-            if (WIFEXITED(status)) {
-                ret = WEXITSTATUS(status);
-            } else {
-                ret = EXIT_FAILURE;
-            }
+            ret = EXIT_FAILURE;
         }
     } else {
         perror("fork");
@@ -317,7 +319,7 @@ void EvalPipe(char *cmdline) {
     for (int i = 0; i < num_commands - 1; i++) {
         if (pipe(pipefds + (i * 2)) < 0) {
             perror("pipe");
-            exit(-1);
+            _exit(-1);
         }
     }
 
@@ -394,14 +396,14 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
         if (in_fd != -1) {
             if (dup2(in_fd, STDIN_FILENO) == -1) {
                 perror("dup2");
-                exit(-1);
+                _exit(-1);
             }
         }
 
         if (out_fd != -1) {
             if (dup2(out_fd, STDOUT_FILENO) == -1) {
                 perror("dup2");
-                exit(-1);
+                _exit(-1);
             }
         }
 
@@ -420,7 +422,7 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
             execv(path, argv);
         }
         perror("execv");
-        exit(-1);
+        _exit(-1);
     } else if (pid > 0) {
         return pid;
     }
@@ -464,8 +466,6 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
         }
         close(pipefd[1]);
 
-        dup2(pipefd[1], STDERR_FILENO);
-
         Eval((char *)sub_cmd);
 
         _exit(ret);
@@ -492,7 +492,7 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
             if (!tmp) {
                 free(output);
                 close(pipefd[0]);
-                return NULL;
+                NonRecoverableError("realloc failed");
             }
             output = tmp;
         }
@@ -509,7 +509,6 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
         ret = EXIT_FAILURE;
     }
 
-    // remove trailing newline if present
     if (total_len > 0 && output[total_len - 1] == '\n') {
         output[total_len - 1] = '\0';
     }
@@ -520,12 +519,14 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
 /* Replace variables of the form $VAR (skipping those starting with $(') */
 char *DoVariableSubstitution(const char *command) {
     const char *delimiters = " \t";
-    // char *command_copy = strdup(command);
     char *command_copy = ReplaceCommandSubstitution(command);
     DEBUG_PRINT("command_copy: %s", command_copy);
     if (!command_copy) {
-        perror("strdup");
-        exit(-1);
+        command_copy = strdup(command);
+        if (!command_copy) {
+            perror("strdup");
+            _exit(-1);
+        }
     }
 
     if (command_copy[strlen(command_copy) - 1] == '\n') {
@@ -535,7 +536,7 @@ char *DoVariableSubstitution(const char *command) {
     char *current = (char *)malloc(MAXLINE);
     if (!current) {
         perror("malloc");
-        exit(-1);
+        _exit(-1);
     }
     char *ret_ptr = current;
 
@@ -546,12 +547,6 @@ char *DoVariableSubstitution(const char *command) {
         DEBUG_PRINT("token: %s", token);
         if (token[0] == '$' && token_len > 1) {
             if (token[1] == '(') {
-                /* Command substitution with $() syntax */
-                // char *subst = ReplaceCommandSubstitution(token);
-                // if (subst) {
-                //     // TODO: Replace token in current with subst
-                //     free(subst);
-                // }
                 snprintf(current, token_len + 1, "%s", token);
                 current[token_len] = ' ';
                 current += (token_len + 1);
@@ -581,7 +576,7 @@ char *DoVariableSubstitution(const char *command) {
             char *env_ptr = getenv(sub_token + 1);
 
             if (val_ptr == NULL && env_ptr == NULL) {
-                continue;
+                val_ptr = "";
             }
 
             // Environment variable takes precedence
@@ -605,9 +600,6 @@ char *DoVariableSubstitution(const char *command) {
     }
     *(current - 1) = '\0';
     free(command_copy);
-    // command_copy = ReplaceCommandSubstitution(ret_ptr);
-    // free(ret_ptr);
-    // ret_ptr = command_copy;
     return ret_ptr;
 }
 
@@ -617,7 +609,7 @@ char *ReplaceCommandSubstitution(const char *command) {
     char *result = strdup(command);
     if (!result) {
         perror("strdup");
-        exit(-1);
+        _exit(-1);
     }
 
     char *sub_start;
@@ -627,7 +619,6 @@ char *ReplaceCommandSubstitution(const char *command) {
         while (*sub_end && paren_count > 0) {
             if (*sub_end == '(') {
                 paren_count++;
-
             } else if (*sub_end == ')') {
                 paren_count--;
             }
@@ -643,7 +634,7 @@ char *ReplaceCommandSubstitution(const char *command) {
         char *sub_cmd = malloc(sub_len + 1);
         if (!sub_cmd) {
             perror("malloc");
-            exit(-1);
+            _exit(-1);
         }
         strncpy(sub_cmd, sub_start + 2, sub_len);
         sub_cmd[sub_len] = '\0';
@@ -668,10 +659,10 @@ char *ReplaceCommandSubstitution(const char *command) {
         size_t output_len = strlen(output);
         size_t suffix_len = strlen(sub_end);
         size_t new_len = prefix_len + output_len + suffix_len + 1;
-        char *new_result = malloc(new_len);
+        char *new_result = malloc(new_len);  // NOLINT
         if (!new_result) {
             perror("malloc");
-            exit(-1);
+            _exit(-1);
         }
         memcpy(new_result, result, prefix_len);
         memcpy(new_result + prefix_len, output, output_len);  // NOLINT
@@ -687,7 +678,7 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
     char *buf = strdup(cmdline);
     if (!buf) {
         perror("strdup");
-        exit(-1);
+        _exit(-1);
     }
     size_t len = strlen(buf);
     if (len > 0 && buf[len - 1] == '\n') {
@@ -696,7 +687,7 @@ void ParselineNoSubst(const char *cmdline, char **argv, int *argc) {
         char *new_buf = realloc(buf, len + 2);
         if (!new_buf) {
             perror("realloc failed");
-            exit(EXIT_FAILURE);
+            _exit(EXIT_FAILURE);
         }
         buf = new_buf;
         size_t curr_len = strlen(buf);
@@ -813,21 +804,21 @@ void FreeArgv(char *argv[], int argc) {
 
 int InsertLocalVar(struct EnhancedLinkedList *list, char *token) {
     if (*token == '=') {
-        fprintf(stderr, "Invalid local variable");
+        fprintf(stderr, "Invalid local variable\n");
         return 1;
     }
 
     char *equal_sign = strchr(token, '=');
-    char *key;
-    char *val;
+    char *key = NULL;
+    char *val = NULL;
 
     if (equal_sign) {
         *equal_sign = '\0';
         key = token;
         val = equal_sign + 1;
     } else {
-        fprintf(stderr, "Equal sign not found for local variable");
-        return 1;
+        key = token;
+        val = "";
     }
 
     struct EnhancedLinkedList *curr = list->next_;
