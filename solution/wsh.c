@@ -52,13 +52,6 @@ void NonRecoverableError(const char *msg) {
     _exit(-1);
 }
 
-// This is just basic string parsing, some of the things not handled are
-// mentioned as TODOs*/ Exits currently do not return the correct value
-// according to the spec, so you will need to change the parameter when
-// appropriate*/ Some helper functions available to you but currently not
-// reachable: char *do_variable_substitution(const char *command) char
-// *replaceCommandSubstitution(const char *command) print_ps_header (also
-// provides how to print ps entries as HINT)
 int main(int argc, char **argv) {
     ret = 0;
 
@@ -469,11 +462,16 @@ int ExecPipe(char **argv, const int in_fd, const int out_fd, int *pipefds,
 }
 
 /**
+ * @brief Helper function to capture the output of a subcommand
  * Runs the given sub_cmd string through Eval() and returns the
  * entire stdout of that subcommand as a newly allocated string.
  * If something fails, returns NULL.
  *
+ * **NOTE**
  * The caller is responsible for free()ing the returned string.
+ *
+ * @param sub_cmd command to be run
+ * @return char* output of the subcommand
  */
 static char *CaptureSubCommandOutput(const char *sub_cmd) {
     int pipefd[2];
@@ -683,8 +681,6 @@ char *ReplaceCommandSubstitution(const char *command) {
         strncpy(sub_cmd, sub_start + 2, sub_len);
         sub_cmd[sub_len] = '\0';
 
-        /* TODO: Execute the subcommand and capture its output */
-        /* sub_cmd has the value of the innermost nested command */
         char *output = CaptureSubCommandOutput(sub_cmd);
         free(sub_cmd);
 
