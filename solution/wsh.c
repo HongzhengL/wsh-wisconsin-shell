@@ -3,6 +3,7 @@
 // Revised: Vojtech Aschenbrenner <asch@cs.wisc.edu>, Fall 2024
 // Revised: Leshna Balara <lbalara@cs.wisc.edu>, Spring 2025
 
+#define _GNU_SOURCE
 #include "wsh.h"
 
 #include <assert.h>
@@ -118,6 +119,8 @@ int BatchMain(char *scriptFile) {
             line[length] = '\n';
             line[length + 1] = '\0';
         }
+        DEBUG_PRINT("line: %s", line);
+        DEBUG_PRINT("ftell: %ld", ftell(file));
         Eval(line);
     }
 
@@ -139,7 +142,7 @@ void Eval(char *cmd) {
         memcpy(cmdline, tmp, MAXLINE);
         free((void *)tmp);
     }
-    DEBUG_PRINT("cmdline: %s", cmdline);
+    DEBUG_PRINT("pid: %d, cmdline: %s", getpid(), cmdline);
 
     /* If the command contains a pipe, handle it separately */
     if (strchr(cmdline, '|') != NULL) {
@@ -497,6 +500,8 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
             sizeof(struct EnhancedLinkedList));
         if (local_var == NULL) {
             perror("malloc");
+            close(pipefd[0]);
+            close(pipefd[1]);
             _exit(-1);
         }
         local_var->next_ = NULL;
@@ -505,6 +510,8 @@ static char *CaptureSubCommandOutput(const char *sub_cmd) {
         close(pipefd[0]);
         if (dup2(pipefd[1], STDOUT_FILENO) == -1) {
             perror("dup2");
+            free(local_var);
+            close(pipefd[1]);
             _exit(-1);
         }
         close(pipefd[1]);
