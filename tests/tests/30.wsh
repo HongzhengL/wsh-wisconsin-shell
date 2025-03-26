@@ -1,0 +1,5 @@
+export cs537=hello
+printenv | grep cs537=
+export cs537
+printenv | grep cs537=
+exit

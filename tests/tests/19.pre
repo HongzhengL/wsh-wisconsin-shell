@@ -1,0 +1,1 @@
+gcc ./tests/19.c -o ./tests/19.tmp

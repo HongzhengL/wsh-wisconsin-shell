@@ -1,0 +1,1 @@
+if grep -qE '\bexecv\b' <(nm -D ../solution/wsh) && ! grep -qE '\b(execlp|execvp|system|popen|posix_spawnp)\b' <(nm -D ../solution/wsh); then echo "Condition met"; else echo "Condition not met"; fi

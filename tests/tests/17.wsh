@@ -1,0 +1,5 @@
+export VAR=hello
+echo $VAR
+export VAR
+echo $VAR
+exit
